@@ -47,14 +47,42 @@
   --header-h: 4.5rem;
 }
 
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
 /*
  * Desain aslinya cuma versi terang. Mode gelap tetap dipertahankan supaya
  * pengguna yang memaksa gelap di sistemnya tidak disilaukan halaman putih —
  * warnanya digeser ke marun hangat, bukan abu dingin, biar tetap satu keluarga
  * dengan palet merah-oranye di atas.
+ *
+ * Atribut `data-tema` di `<html>` mengizinkan pengguna menukar tema secara
+ * manual:
+ *   - tidak ada / "sistem" → ikuti `prefers-color-scheme` perangkat
+ *   - "gelap"              → paksa gelap
+ *   - "terang"             → paksa terang (walaupun perangkat gelap)
  */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema="terang"]) {
     --background: #120d0c;
     --surface: #1a1312;
     --surface-2: #241b19;
@@ -76,6 +104,186 @@
     --success: #52d08c;
     --danger: #ff6b60;
   }
+}
+
+:root[data-tema="gelap"] {
+  --background: #120d0c;
+  --surface: #1a1312;
+  --surface-2: #241b19;
+  --foreground: #f7f1ec;
+  --muted: #b9a9a2;
+  --border: #2e2321;
+
+  --brand: #ff5b4a;
+  --brand-strong: #ff7a63;
+  --brand-soft: #3a1712;
+
+  --accent: #ffb03a;
+  --accent-strong: #ffc466;
+  --accent-soft: #3b2a0e;
+  --flame: #ff7043;
+  --peach: #3a241c;
+
+  --ink: #120d0c;
+  --success: #52d08c;
+  --danger: #ff6b60;
+}
+
+/*
+ * Tema iOS 26 (Liquid Glass): seluruh permukaan, kartu, tombol, input,
+ * navbar, dan tab bar memakai kaca tembus berlapis dengan tepi specular,
+ * radius squircle/pill khas iOS 26, tanpa sisa gaya datar/kotak bawaan.
+ */
+:root[data-tema="ios26"] {
+  --background: #e9eff7;
+  --surface: rgba(255, 255, 255, 0.56);
+  --surface-2: rgba(255, 255, 255, 0.36);
+  --foreground: #0f141e;
+  --muted: #475266;
+  --border: rgba(255, 255, 255, 0.78);
+
+  --brand: #b5121b;
+  --brand-strong: #8f0b13;
+  --brand-soft: rgba(181, 18, 27, 0.12);
+
+  --accent: #ff9500;
+  --accent-strong: #c96d00;
+  --accent-soft: rgba(255, 149, 0, 0.16);
+  --flame: #ff5e3a;
+  --peach: #fde8dc;
+
+  --ink: #0f141e;
+  --success: #157f4b;
+  --danger: #c62828;
+}
+
+:root[data-tema="ios26"] body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", var(--font-geist-sans), sans-serif;
+  background-color: #e9eff7;
+  background-image:
+    radial-gradient(64rem 42rem at 6% -6%, rgba(255, 149, 0, 0.2), transparent 58%),
+    radial-gradient(54rem 38rem at 94% 10%, rgba(181, 18, 27, 0.14), transparent 55%),
+    radial-gradient(48rem 36rem at 50% 88%, rgba(56, 189, 248, 0.18), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Navbar mengambang berbentuk pil kaca (floating glass bar) khas iOS 26. */
+:root[data-tema="ios26"] header {
+  top: 0.75rem;
+  margin-left: auto;
+  margin-right: auto;
+  width: calc(100% - 1.5rem);
+  max-width: 78rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(32px) saturate(210%);
+  -webkit-backdrop-filter: blur(32px) saturate(210%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 12px 36px -12px rgba(15, 20, 30, 0.18);
+  transition:
+    transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.35s ease;
+}
+
+:root[data-tema="ios26"] nav[aria-label="Navigasi cepat"] {
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 14px 36px -10px rgba(15, 20, 30, 0.22);
+}
+
+:root[data-tema="ios26"] .dsc-polaroid,
+:root[data-tema="ios26"] [role="menu"],
+:root[data-tema="ios26"] .bg-surface {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 32px -12px rgba(15, 20, 30, 0.14);
+}
+
+:root[data-tema="ios26"] .bg-surface-2 {
+  background: rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+}
+
+:root[data-tema="ios26"] input,
+:root[data-tema="ios26"] textarea,
+:root[data-tema="ios26"] select {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: rgba(255, 255, 255, 0.86);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 2px rgba(15, 20, 30, 0.06);
+}
+
+:root[data-tema="ios26"] .dsc-btn-primary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 24px -8px rgba(255, 149, 0, 0.55);
+}
+
+/* Bubble kaca aktif & animasi lentur di navbar iOS 26. */
+:root[data-tema="ios26"] .dsc-nav-link {
+  transition:
+    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.25s ease;
+}
+
+:root[data-tema="ios26"] .dsc-nav-link:hover {
+  background: rgba(255, 255, 255, 0.48);
+  transform: translateY(-1px);
+}
+
+:root[data-tema="ios26"] .dsc-nav-link:active {
+  transform: scale(0.95);
+}
+
+:root[data-tema="ios26"] .dsc-nav-aktif {
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 6px 18px -6px rgba(15, 20, 30, 0.18);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+}
+
+:root[data-tema="ios26"] .dsc-nav-garis {
+  display: none;
+}
+
+/* Gerak pegas (spring physics) di seluruh tombol, kartu, dan tab bar iOS 26. */
+:root[data-tema="ios26"] .dsc-tap,
+:root[data-tema="ios26"] .dsc-polaroid {
+  transition:
+    transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.3s ease;
+}
+
+:root[data-tema="ios26"] .dsc-tap:active {
+  transform: scale(0.95);
+}
+
+:root[data-tema="ios26"] .rounded-3xl {
+  border-radius: 1.75rem;
+}
+
+:root[data-tema="ios26"] .rounded-2xl {
+  border-radius: 1.35rem;
 }
 
 @theme inline {
@@ -165,6 +373,14 @@ h4,
       opacity 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
       transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
     transition-delay: var(--dsc-delay, 0ms);
+  }
+
+  .dsc-muncul-kanan {
+    transform: translateX(-18px);
+  }
+
+  .dsc-muncul-skala {
+    transform: scale(0.97) translateY(12px);
   }
 
   .dsc-muncul-masuk {

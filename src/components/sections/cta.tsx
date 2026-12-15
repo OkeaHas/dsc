@@ -1,5 +1,6 @@
 import { IconMail, IconWhatsapp } from "@/components/icons";
 import { OmbakAtas, Wadah } from "@/components/sections/decor";
+import { gmailComposeHref } from "@/lib/env";
 import { CTA, KONTAK } from "@/lib/site-content";
 
 /**
@@ -25,14 +26,16 @@ export function CtaBand() {
           </div>
 
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/70">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/85">
               {CTA.label}
             </p>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
               <a
-                href={`mailto:${KONTAK.email}`}
-                className="dsc-tap inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-bold text-background transition-opacity hover:opacity-90"
+                href={gmailComposeHref(KONTAK.email)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="dsc-tap inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
               >
                 <IconMail className="size-5 shrink-0" />
                 <span className="truncate">Email kami</span>
@@ -49,7 +52,7 @@ export function CtaBand() {
               </a>
             </div>
 
-            <p className="mt-3 text-xs font-medium text-ink/70">
+            <p className="mt-3 text-xs font-medium text-ink/85">
               Jadwal rutin: {KONTAK.jadwal}
             </p>
           </div>

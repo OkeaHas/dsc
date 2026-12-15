@@ -20,11 +20,14 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 export function Muncul({
   children,
   delay = 0,
+  arah = "naik",
   className = "",
 }: {
   children: ReactNode;
   /** Jeda sebelum animasi mulai (milidetik) — untuk efek bertingkat. */
   delay?: number;
+  /** Variasi gerak: `naik` (default), `kanan` (geser halus dari kiri), atau `skala` (untuk kartu/foto). */
+  arah?: "naik" | "kanan" | "skala";
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -43,12 +46,9 @@ export function Muncul({
         for (const e of entri) {
           if (!e.isIntersecting) continue;
           e.target.classList.add("dsc-muncul-masuk");
-          // Sekali saja: setelah muncul, berhenti diamati. Animasi yang berulang
-          // setiap kali digulir naik-turun terasa mengganggu, bukan halus.
           pengamat.unobserve(e.target);
         }
       },
-      // Mulai sedikit sebelum elemen benar-benar menempel di tepi bawah layar.
       { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
     );
 
@@ -57,9 +57,15 @@ export function Muncul({
   }, []);
 
   const gaya = delay > 0 ? ({ "--dsc-delay": `${delay}ms` } as CSSProperties) : undefined;
+  const kelasArah =
+    arah === "kanan"
+      ? "dsc-muncul-kanan"
+      : arah === "skala"
+        ? "dsc-muncul-skala"
+        : "";
 
   return (
-    <div ref={ref} className={`dsc-muncul ${className}`.trim()} style={gaya}>
+    <div ref={ref} className={`dsc-muncul ${kelasArah} ${className}`.trim()} style={gaya}>
       {children}
     </div>
   );

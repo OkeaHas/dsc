@@ -32,6 +32,7 @@ const ITEM: ItemAdmin[] = [
   { href: "/admin/kegiatan", label: "Kegiatan", Icon: IconCalendar },
   { href: "/admin/absen", label: "Absen", Icon: IconCheck },
   { href: "/admin/feedback", label: "Feedback", Icon: IconChat },
+  { href: "/admin/token-ai", label: "Token AI", Icon: IconNews },
 ];
 
 function aktif(pathname: string, href: string): boolean {

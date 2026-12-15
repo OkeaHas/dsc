@@ -1,5 +1,6 @@
 import { hapusFeedback } from "@/app/admin/actions";
 import { TombolHapus } from "@/components/admin/tombol-hapus";
+import { gmailComposeHref } from "@/lib/env";
 import { IconChat } from "@/components/icons";
 import { getAllFeedbacks } from "@/server/feedback";
 import { formatRelatif, formatTanggalJam } from "@/utils/format";
@@ -62,7 +63,12 @@ export default async function AdminFeedbackPage({
                   <p className="font-bold text-foreground">{f.sender_name}</p>
                   <p className="text-xs text-muted">
                     {f.sender_email ? (
-                      <a href={`mailto:${f.sender_email}`} className="hover:text-brand hover:underline">
+                      <a
+                        href={gmailComposeHref(f.sender_email)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-brand hover:underline"
+                      >
                         {f.sender_email}
                       </a>
                     ) : (

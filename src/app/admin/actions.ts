@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { HasilAksi } from "./hasil";
 import { batasiPercobaanMasuk, buatSesi, hapusSesi, wajibAdmin } from "@/lib/admin-auth";
 import { periksaKataSandi } from "@/lib/admin-session";
+import { createAiKey, deleteAiKeyById, resetAiStats, updateAiKeyById } from "@/server/ai-keys";
 import { deleteFeedbackById } from "@/server/feedback";
 import {
   createEvent,
@@ -327,4 +328,86 @@ export async function hapusFeedback(formData: FormData): Promise<void> {
 
   segarkan(["/admin/feedback"]);
   redirect("/admin/feedback");
+}
+
+// ─── Token AI ───────────────────────────────────────────────────────────────
+
+export async function buatAiKeyAction(
+  _sebelumnya: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  await wajibAdmin();
+
+  let gagal: string | null = null;
+  try {
+    const member_name = keTeks(formData.get("member_name"));
+    const member_nim = keTeks(formData.get("member_nim"));
+    const member_email = keTeks(formData.get("member_email"));
+    const modelsRaw = keTeks(formData.get("allowed_models"));
+
+    if (!member_name || !member_nim) {
+      throw new ValidationError("Nama dan NIM wajib diisi.");
+    }
+
+    const allowed_models = modelsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (allowed_models.length === 0) {
+      throw new ValidationError("Minimal satu model harus dipilih.");
+    }
+
+    const { error } = await createAiKey({
+      member_name,
+      member_nim,
+      member_email: member_email || null,
+      allowed_models,
+    });
+    if (error) gagal = error.message;
+  } catch (err) {
+    gagal = pesanKesalahan(err, "Gagal membuat API key.");
+  }
+
+  if (gagal) return { ok: false, pesan: gagal };
+  segarkan(["/admin/token-ai"]);
+  return { ok: true, pesan: "API key anggota berhasil dibuat." };
+}
+
+export async function ubahStatusAiKeyAction(formData: FormData): Promise<void> {
+  await wajibAdmin();
+
+  const id = keTeks(formData.get("id"));
+  const aktif = keTeks(formData.get("is_active")) === "true";
+  if (id) {
+    const { error } = await updateAiKeyById(id, { is_active: aktif });
+    if (error) redirect(`/admin/token-ai?galat=${encodeURIComponent(error.message)}`);
+  }
+
+  segarkan(["/admin/token-ai"]);
+  redirect("/admin/token-ai");
+}
+
+/** Mulai periode laporan baru sekarang, tanpa menunggu seminggu. */
+export async function resetStatsAction(): Promise<void> {
+  await wajibAdmin();
+
+  const { error } = await resetAiStats();
+  if (error) redirect(`/admin/token-ai?galat=${encodeURIComponent(error.message)}`);
+
+  segarkan(["/admin/token-ai"]);
+  redirect("/admin/token-ai");
+}
+
+export async function hapusAiKeyAction(formData: FormData): Promise<void> {
+  await wajibAdmin();
+
+  const id = keTeks(formData.get("id"));
+  if (id) {
+    const { error } = await deleteAiKeyById(id);
+    if (error) redirect(`/admin/token-ai?galat=${encodeURIComponent(error.message)}`);
+  }
+
+  segarkan(["/admin/token-ai"]);
+  redirect("/admin/token-ai");
 }

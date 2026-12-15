@@ -33,7 +33,7 @@ export function Tentang({
         <Wadah className="py-10 sm:py-14 lg:py-16">
           <div className="grid gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16">
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/70">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/85">
                 {TENTANG.eyebrow}
               </p>
               <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl lg:text-[2.75rem]">
@@ -55,7 +55,7 @@ export function Tentang({
                 <dt className="font-display text-3xl font-extrabold leading-none text-ink sm:text-4xl">
                   {item.angka}
                 </dt>
-                <dd className="mt-2 text-[11px] font-bold uppercase tracking-wider text-ink/70 sm:text-xs">
+                <dd className="mt-2 text-[11px] font-bold uppercase tracking-wider text-ink/85 sm:text-xs">
                   {item.label}
                 </dd>
               </div>

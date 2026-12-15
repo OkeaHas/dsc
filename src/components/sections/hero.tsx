@@ -70,7 +70,7 @@ export function Hero() {
             </Muncul>
           </div>
 
-          <Muncul delay={140}>
+          <Muncul delay={140} arah="skala">
             <BingkaiFoto />
           </Muncul>
         </div>

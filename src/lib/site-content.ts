@@ -11,11 +11,11 @@
 
 /** Kontak resmi DSC. Ganti ke data asli panitia. */
 export const KONTAK = {
-  email: "dscuniversitasmulia@gmail.com",
-  telepon: "+62 812-3456-789",
+  email: "gdsc@universitasmulia.ac.id",
+  telepon: "+62 821-5431-1891",
   /** Nomor tanpa tanda baca, dipakai untuk tautan wa.me. */
-  whatsappNumber: "628123456789",
-  jadwal: "Rabu, 15:30 - 17:30 WITA",
+  whatsappNumber: "6282154311891",
+  jadwal: "Kamis, 15:30 - 17:30 WITA",
 } as const;
 
 /** Tautan kanal sosial. Kosongkan ("") kalau kanalnya belum ada. */
@@ -98,14 +98,14 @@ export const KABAR = {
   judul: "Kabar Terbaru",
   subjudul: "Catatan & Pengumuman",
   deskripsi:
-    "Tulisan terbaru dari panitia — rangkuman kegiatan, pengumuman lomba, sampai catatan belajar yang bisa kamu ikuti.",
+    "Tulisan terbaru dari panitia: rangkuman kegiatan, pengumuman lomba, sampai catatan belajar yang bisa kamu ikuti.",
 } as const;
 
 export const GALERI = {
   judul: "Galeri",
   subjudul: "Kegiatan-Kegiatan",
   deskripsi:
-    "Dokumentasi kegiatan UKM DSC — dari study session, workshop, sampai demo day.",
+    "Dokumentasi kegiatan UKM DSC, dari study session, workshop, sampai demo day.",
 } as const;
 
 export const LEADERBOARD = {
@@ -156,7 +156,7 @@ export const CTA = {
 
 export const FOOTER = {
   brandUtama: "DSC",
-  brandKecil: "DEVELOPER CLUBS",
+  brandKecil: "DEVELOPER STUDENT CLUBS",
   kolom: [
     {
       judul: "Quick Links",

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Caveat, Geist, Geist_Mono, Poppins } from "next/font/google";
+import { getSiteUrl } from "@/lib/env";
 import { BottomNav } from "@/components/bottom-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -42,6 +43,9 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
+  // Tanpa ini, URL relatif (gambar OG, canonical) akan diselesaikan terhadap
+  // alamat build (localhost), dan tautan yang dibagikan jadi rusak.
+  metadataBase: new URL(getSiteUrl()),
   title: {
     default: "Developer Student Club — Profil, Kegiatan & Berita",
     template: "%s • Developer Student Club",
@@ -83,8 +87,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${caveat.variable} h-full antialiased`}
     >
+      <head>
+        {/* Terapkan tema tersimpan sebelum render pertama supaya tidak berkedip. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("dsc-tema");if(t==="terang"||t==="gelap"||t==="ios26")document.documentElement.setAttribute("data-tema",t);}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="flex min-h-dvh flex-col">
         <SiteHeader />
 

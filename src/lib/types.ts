@@ -71,6 +71,34 @@ export interface LeaderboardEntry {
   points: number;
 }
 
+export interface AiKey {
+  id: string;
+  member_name: string;
+  member_nim: string;
+  member_email: string | null;
+  api_key: string;
+  /** Warisan versi pertama. Tidak dipakai: tidak ada batas pemakaian. */
+  daily_limit: number;
+  tokens_used: number;
+  last_reset_at: string;
+  allowed_models: string[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Penghitung pemakaian komunitas. Sengaja tanpa angka batas: stok akun AI
+ * berubah-ubah (10 juta, 20 juta, 50 juta token), jadi yang dicatat hanya
+ * berapa yang sudah terpakai pada periode berjalan.
+ */
+export interface AiStats {
+  tokens_used: number;
+  period_start: string;
+  /** Kapan penghitung mingguan diputar. */
+  period_end: string;
+}
+
 /** Bentuk amplop response yang dipakai SEMUA endpoint API DSC. */
 export interface ApiEnvelope<T> {
   status: boolean;

@@ -64,6 +64,38 @@ export const BOTTOM_NAV_ITEMS: NavItem[] = [
 ];
 
 /**
+ * Pintu masuk ke layanan/aplikasi lain milik DSC (Shop, Free Token AI, dst).
+ *
+ * Dipisah dari `SECTION_ITEMS` karena yang di atas itu guliran ke section
+ * beranda, sedangkan yang di sini pindah ke halaman/aplikasi lain. Tambah satu
+ * objek di array ini → otomatis muncul di dropdown desktop dan di menu HP.
+ */
+export interface LayananItem {
+  label: string;
+  deskripsi: string;
+  href: string;
+  /** Tandai `true` kalau menuju domain luar (buka di tab baru). */
+  eksternal?: boolean;
+  /** Badge kecil di samping label, mis. "Segera" atau "Anggota". */
+  badge?: string;
+}
+
+export const LAYANAN_ITEMS: LayananItem[] = [
+  {
+    label: "DSC Shop",
+    deskripsi: "Merchandise & perlengkapan resmi komunitas.",
+    href: "/shop",
+    badge: "Segera",
+  },
+  {
+    label: "Free Token AI",
+    deskripsi: "Akses token AI gratis khusus anggota DSC aktif.",
+    href: "/token-ai",
+    badge: "Anggota",
+  },
+];
+
+/**
  * URL anchor satu section.
  *
  * Di beranda: `#anggota` (tanpa path) supaya tidak memicu navigasi ulang

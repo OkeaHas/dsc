@@ -56,6 +56,16 @@ export function hasAdminPassword(): boolean {
   return Boolean(process.env.ADMIN_PASSWORD?.trim());
 }
 
+/** URL base 9router di VPS (OpenAI-compatible), mis. http://123.45.67.89:20128/v1 */
+export function getNineRouterUrl(): string {
+  return required("NINEROUTER_BASE_URL", process.env.NINEROUTER_BASE_URL).replace(/\/+$/, "");
+}
+
+/** Master API key 9router di VPS (hanya untuk server Next.js). */
+export function getNineRouterKey(): string {
+  return required("NINEROUTER_API_KEY", process.env.NINEROUTER_API_KEY);
+}
+
 /**
  * Alamat publik situs — dipakai `robots.ts` dan `sitemap.ts`.
  *
@@ -66,4 +76,21 @@ export function hasAdminPassword(): boolean {
 export function getSiteUrl(): string {
   const nilai = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   return (nilai || "https://dscmulia.id").replace(/\/+$/, "");
+}
+
+/**
+ * Tautan tulis email langsung ke Gmail Web.
+ *
+ * `mailto:` membuka aplikasi email bawaan OS (di Windows sering Outlook).
+ * Dengan URL ini, klik email langsung membuka jendela compose Gmail di tab baru.
+ */
+export function gmailComposeHref(email: string, subject?: string, body?: string): string {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: email.trim(),
+  });
+  if (subject?.trim()) params.set("su", subject.trim());
+  if (body?.trim()) params.set("body", body.trim());
+  return `https://mail.google.com/mail/?${params.toString()}`;
 }

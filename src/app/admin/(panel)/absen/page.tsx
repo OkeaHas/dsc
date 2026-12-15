@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getAllAttendance } from "@/server/attendance";
 import { getAllEvents } from "@/server/events";
+import { gmailComposeHref } from "@/lib/env";
 import { IconCheck } from "@/components/icons";
 import { formatTanggalJam } from "@/utils/format";
 
@@ -114,7 +115,12 @@ export default async function AdminAbsenPage({
                 <tr key={a.id} className="border-t border-border">
                   <td className="px-4 py-3 font-semibold text-foreground">{a.participant_name}</td>
                   <td className="px-4 py-3 text-muted">
-                    <a href={`mailto:${a.participant_email}`} className="hover:text-brand hover:underline">
+                    <a
+                      href={gmailComposeHref(a.participant_email)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-brand hover:underline"
+                    >
                       {a.participant_email}
                     </a>
                   </td>

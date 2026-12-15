@@ -1,10 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { IconClose, IconMenu, IconUsers } from "@/components/icons";
-import { SECTION_ITEMS, sectionHref } from "@/components/nav-items";
+import { useCallback, useEffect, useRef, useState } from "react";
+import logoDsc from "../../assets/logo-dsc.png";
+import { IconArrowUpRight, IconClose, IconMenu } from "@/components/icons";
+import { LAYANAN_ITEMS, SECTION_ITEMS, sectionHref } from "@/components/nav-items";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
  * Navbar lengket di atas halaman.
@@ -25,10 +28,31 @@ export function SiteHeader() {
    */
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [aktif, setAktif] = useState<string | null>(null);
+  const [layananBuka, setLayananBuka] = useState(false);
+  const layananRef = useRef<HTMLLIElement>(null);
 
   const diBeranda = pathname === "/";
   const adaAnchor = diBeranda || pathname === "";
   const terbuka = menuPath === pathname;
+
+  /** Tutup dropdown layanan saat klik di luar atau tekan Escape. */
+  useEffect(() => {
+    if (!layananBuka) return;
+    const saatKlikLuar = (e: MouseEvent) => {
+      if (layananRef.current && !layananRef.current.contains(e.target as Node)) {
+        setLayananBuka(false);
+      }
+    };
+    const saatEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLayananBuka(false);
+    };
+    document.addEventListener("mousedown", saatKlikLuar);
+    document.addEventListener("keydown", saatEsc);
+    return () => {
+      document.removeEventListener("mousedown", saatKlikLuar);
+      document.removeEventListener("keydown", saatEsc);
+    };
+  }, [layananBuka]);
 
   /** Kunci gulir badan halaman selama sheet terbuka. */
   useEffect(() => {
@@ -101,16 +125,16 @@ export function SiteHeader() {
                     href={sectionHref(item.id, pathname)}
                     onClick={() => tandai(item.id)}
                     aria-current={sedang ? "true" : undefined}
-                    className={`relative flex items-center rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                    className={`dsc-nav-link relative flex items-center rounded-full px-3.5 py-2 text-sm font-semibold transition-all duration-300 ${
                       sedang
-                        ? "text-brand"
+                        ? "dsc-nav-aktif text-brand"
                         : "text-foreground/75 hover:text-brand"
                     }`}
                   >
                     {item.label}
                     <span
                       aria-hidden
-                      className={`absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-brand transition-opacity ${
+                      className={`dsc-nav-garis absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-brand transition-opacity duration-300 ${
                         sedang ? "opacity-100" : "opacity-0"
                       }`}
                     />
@@ -118,19 +142,95 @@ export function SiteHeader() {
                 </li>
               );
             })}
+
+            {/* Dropdown pintu masuk ke fitur/aplikasi lain (Shop, Token AI, dll). */}
+            <li ref={layananRef} className="relative ml-1">
+              <button
+                type="button"
+                onClick={() => setLayananBuka((v) => !v)}
+                aria-expanded={layananBuka}
+                aria-haspopup="menu"
+                className="dsc-tap inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-bold text-foreground transition-colors hover:border-brand hover:text-brand"
+              >
+                Lainnya
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden
+                  className={`size-4 transition-transform duration-200 ${layananBuka ? "rotate-180" : ""}`}
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </button>
+
+              {layananBuka && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-72 rounded-2xl border border-border bg-surface p-2 shadow-xl"
+                >
+                  {LAYANAN_ITEMS.map((layanan) => {
+                    const konten = (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-foreground">{layanan.label}</span>
+                          {layanan.badge ? (
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-accent-strong">
+                              {layanan.badge}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted">{layanan.deskripsi}</p>
+                      </>
+                    );
+
+                    return layanan.eksternal ? (
+                      <a
+                        key={layanan.label}
+                        href={layanan.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        onClick={() => setLayananBuka(false)}
+                        className="block rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-2"
+                      >
+                        {konten}
+                      </a>
+                    ) : (
+                      <Link
+                        key={layanan.label}
+                        href={layanan.href}
+                        role="menuitem"
+                        onClick={() => setLayananBuka(false)}
+                        className="block rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-2"
+                      >
+                        {konten}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </li>
           </ul>
         </nav>
 
-        <button
-          type="button"
-          onClick={() => setMenuPath(terbuka ? null : pathname)}
-          aria-expanded={terbuka}
-          aria-controls="menu-hp"
-          aria-label={terbuka ? "Tutup menu" : "Buka menu"}
-          className="dsc-tap grid size-11 place-items-center rounded-xl border border-border bg-surface text-foreground lg:hidden"
-        >
-          {terbuka ? <IconClose className="size-5" /> : <IconMenu className="size-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+
+          <button
+            type="button"
+            onClick={() => setMenuPath(terbuka ? null : pathname)}
+            aria-expanded={terbuka}
+            aria-controls="menu-hp"
+            aria-label={terbuka ? "Tutup menu" : "Buka menu"}
+            className="dsc-tap grid size-11 place-items-center rounded-xl border border-border bg-surface text-foreground lg:hidden"
+          >
+            {terbuka ? <IconClose className="size-5" /> : <IconMenu className="size-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Sheet menu untuk HP & tablet. */}
@@ -169,6 +269,56 @@ export function SiteHeader() {
                 );
               })}
             </ul>
+
+            <div className="mt-4 border-t border-border pt-4">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
+                Layanan &amp; Ekosistem DSC
+              </p>
+              <ul className="mt-2 flex flex-col gap-1">
+                {LAYANAN_ITEMS.map((layanan) => {
+                  const isi = (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-foreground">{layanan.label}</p>
+                        <p className="truncate text-xs text-muted">{layanan.deskripsi}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {layanan.badge ? (
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-accent-strong">
+                            {layanan.badge}
+                          </span>
+                        ) : null}
+                        <IconArrowUpRight className="size-4 text-muted" />
+                      </div>
+                    </div>
+                  );
+
+                  return (
+                    <li key={layanan.label}>
+                      {layanan.eksternal ? (
+                        <a
+                          href={layanan.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setMenuPath(null)}
+                          className="dsc-tap block rounded-xl px-3 py-2.5 hover:bg-surface-2"
+                        >
+                          {isi}
+                        </a>
+                      ) : (
+                        <Link
+                          href={layanan.href}
+                          onClick={() => setMenuPath(null)}
+                          className="dsc-tap block rounded-xl px-3 py-2.5 hover:bg-surface-2"
+                        >
+                          {isi}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
         </div>
       )}
@@ -176,19 +326,24 @@ export function SiteHeader() {
   );
 }
 
-/** Lambang DSC: kotak merah + tulisan dua baris, seperti di desain. */
+/** Lambang DSC: logo resmi dari `assets/logo-dsc.png` + tulisan dua baris. */
 function Logo() {
   return (
     <Link href="/" className="flex shrink-0 items-center gap-2.5">
-      <span className="grid size-10 place-items-center rounded-xl bg-brand text-white shadow-sm">
-        <IconUsers className="size-6" />
-      </span>
+      <Image
+        src={logoDsc}
+        alt="Logo Developer Student Club"
+        width={40}
+        height={40}
+        priority
+        className="size-10 rounded-xl object-contain"
+      />
       <span className="flex flex-col leading-none">
         <span className="font-display text-lg font-extrabold tracking-tight text-foreground">
           DSC
         </span>
         <span className="text-[10px] font-bold tracking-[0.18em] text-muted">
-          DEVELOPER CLUBS
+          DEVELOPER STUDENT CLUBS
         </span>
       </span>
     </Link>

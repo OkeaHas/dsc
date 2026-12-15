@@ -171,6 +171,50 @@ Semua isi situs dikelola dari `/admin` — panitia tidak perlu membuka dashboard
 
 ---
 
+## 🤖 Free Token AI (khusus anggota)
+
+Endpoint AI gratis untuk anggota DSC: OpenAI-compatible, tersambung ke **9router** di VPS.
+
+| Bagian | Isi |
+|---|---|
+| `/token-ai` | Halaman anggota: tempel API key, lihat pemakaian sendiri + komunitas, daftar model, Base URL + contoh config IDE |
+| `/admin/token-ai` | Pengurus: buat kunci per anggota (nama + NIM), atur daftar model, aktif/nonaktif, hapus, lihat pemakaian |
+| `/api/ai/v1/chat/completions` | Proxy ke 9router. Wajib `Authorization: Bearer sk-dsc-...` |
+| `/api/ai/quota` | Laporan pemakaian dari API key sendiri |
+
+Tabel `ai_keys` (daftar penerima + kuota + kunci) dan `ai_usage` (log token per request) sudah termasuk di `src/lib/schema.sql`. RLS aktif dan tidak ada policy untuk `anon`, jadi angota hanya bisa lewat proxy.
+
+**Biaya.** Tidak ada batas pemakaian yang ditegakkan, baik harian per anggota maupun kuota bersama. Anggota bebas memakai selama stok akun AI di 9router masih ada, dan stok itu diurus pengurus (10 juta, 20 juta, 50 juta token, tergantung berapa akun yang siap). Tabel `ai_stats` hanya mencatat berapa yang sudah terpakai; tidak ada angka batas di skema sama sekali. Panel `/admin/token-ai` menampilkan pemakaian per anggota dan total komunitas, plus tombol "Mulai periode baru" kalau pengurus mau memulai hitungan laporan dari nol.
+
+**Catatan penting soal streaming.** Respons non-streaming membawa blok `usage` sehingga tokennya ikut terhitung. Respons streaming (format SSE) tidak membawanya, jadi pemakaian lewat Cline/Cursor tidak menambah catatan. Ini keputusan sadar: angka di panel adalah laporan, bukan gerbang.
+
+**Pesan galat untuk anggota.** Kegagalan dari 9router tidak diteruskan mentah-mentah. Setiap status dipetakan ke kalimat Indonesia yang menjelaskan apa yang terjadi dan siapa yang harus bertindak:
+
+| Dari 9router | Diterima anggota | Isi pesannya |
+|---|---|---|
+| 400 / 422 | 400 | Parameter permintaan tidak dikenal model itu |
+| 401 | 502 | Kunci master salah, urusan pengurus |
+| 402 | 402 | Stok token komunitas habis, pengurus perlu tambah akun |
+| 403 | 502 | Akun komunitas kena batas atau diblokir |
+| 404 | 400 | Model tidak tersedia, coba model lain |
+| 413 | 400 | Permintaan terlalu besar |
+| 429 | 429 | Layanan sibuk atau stok menipis |
+| 5xx | 502 | Server AI bermasalah di sisinya |
+| tidak terhubung | 503 | VPS mati atau jaringan bermasalah |
+
+Anggota menerima `{ error: { message, kode, detail } }`; `kode` berbentuk `upstream_<status>` dan `detail` memuat pesan mentah provider (dipotong 240 karakter) supaya pengurus bisa menelusuri tanpa membuka log.
+
+**Env yang dibutuhkan** (lihat `.env.example`):
+
+```bash
+NINEROUTER_BASE_URL=http://IP-VPS:20128/v1
+NINEROUTER_API_KEY=master-key-9router
+```
+
+Master key 9router hanya ada di server. Browser anggota tidak pernah melihatnya: yang dipakai anggota adalah `sk-dsc-...` yang dicocokkan ke tabel `ai_keys`, lalu server yang meneruskan ke 9router. Detail keputusan teknisnya di [AUDIT.md](./AUDIT.md) bagian N.
+
+---
+
 ## 🔎 SEO
 
 | Berkas | Isi |

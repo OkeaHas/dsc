@@ -430,3 +430,64 @@ Penjaga agar tidak ada isi yang hilang:
 **Verifikasi.** `globals.css` dikompilasi ulang lewat PostCSS + Tailwind v4: 62.692 byte, nol kandidat kelas rusak, aturan `@media (scripting: enabled)`, `.dsc-muncul`, dan `.dsc-muncul-masuk` semuanya keluar. CSS paket Lenis (513 byte) memuat `html.lenis` dan `.lenis-stopped`. Lalu `npx tsc --noEmit` = 0 dan `npx eslint .` = 0.
 
 **Yang belum bisa saya pastikan:** rasa gulirannya. Itu baru terbukti di peramban — kecepatan, `duration`, dan besar pergeseran animasi (`translateY(22px)`, 0,7 detik) sengaja kupilih konservatif; kalau terasa terlalu lambat atau terlalu cepat, angkanya ada di `smooth-scroll.tsx` dan `globals.css`.
+
+---
+
+## N. FREE TOKEN AI
+
+Fitur: anggota DSC memakai token AI gratis lewat endpoint OpenAI-compatible yang tersambung ke **9router** di VPS Ubuntu. Pengurus mengelola siapa yang boleh memakai, berapa limitnya, dan model apa saja.
+
+**Kenapa tabel sendiri, bukan kolom di `members`.** Daftar anggota di beranda adalah daftar pengurus/anggota yang tampil publik dengan foto dan poin. Yang boleh memakai token AI adalah himpunan berbeda yang dikelola terpisah, punya NIM, kunci, limit, dan status aktifnya sendiri. Menyatukannya berarti setiap anggota yang tampil di beranda otomatis punya akses AI, dan setiap penghapusan anggota berisiko menghapus kunci yang sedang dipakai.
+
+**Alur satu request.**
+
+```
+anggota (Cline/Cursor/curl)
+  │  Authorization: Bearer sk-dsc-xxxx
+  ▼
+/api/ai/v1/chat/completions        ← proxy di Next.js
+  │  1. cari key di ai_keys (service role)
+  │  2. tolak kalau is_active = false
+  │  3. tolak kalau model di luar allowed_models
+  │  4. teruskan apa adanya (tidak ada gerbang pemakaian)
+  ▼
+${NINEROUTER_BASE_URL}/chat/completions   ← 9router di VPS
+  │  Authorization: Bearer ${NINEROUTER_API_KEY}
+  ▼
+balasan diteruskan apa adanya (termasuk streaming) + label model
+  └─ catat usage.total_tokens ke ai_keys & ai_usage
+```
+
+**Keputusan yang perlu dicatat**
+
+1. **Master key 9router tidak pernah meninggalkan server.** Browser anggota hanya memegang `sk-dsc-...`; proxy yang menukarnya ke master key. Kalau VPS-nya sampai terbuka ke internet, tetap saja orang luar butuh `sk-dsc-` yang sah.
+2. **Tidak ada pembatasan pemakaian sama sekali.** Keputusan terakhir: yang penting cuma "hanya anggota DSC yang boleh memakai" dan "kita bisa lihat berapa banyak pemakaian mereka". Endpoint tidak pernah menolak karena angka. Stok akun AI di 9router (10 juta, 20 juta, 50 juta token, tergantung berapa akun yang siap) adalah penentu sebenarnya, dan itu urusan pengurus, bukan angka di skema.
+3. **`ai_stats` cuma penghitung, tanpa `token_limit`.** Awalnya dibuat sebagai kolam berbatas (`ai_pool`), lalu dibatalkan sebelum sempat dipasang ke database. Sekarang satu baris dengan `tokens_used` + `period_start`; tidak ada kolom batas untuk disalahartikan. Periode mingguannya diputar otomatis saat request masuk, supaya angka "minggu ini" tetap segar tanpa cron.
+4. **Streaming tidak dihitung, dan itu diterima.** Format SSE tidak mengirim blok `usage`, jadi respons stream tidak menambah catatan apa pun. Dibiarkan begitu karena yang dibutuhkan laporan kasar, bukan penagihan.
+5. **Model dibatasi per anggota** (`allowed_models text[]`), bukan daftar global. Ini satu-satunya hal yang masih ditolak endpoint selain kunci nonaktif.
+6. **`/api/ai/*` dikecualikan di `proxy.ts`.** Rute itu tidak memakai `API_SECRET_KEY` admin; otorisasinya API key anggota di dalam route handler-nya sendiri.
+7. **Halaman `/token-ai` tidak menampilkan data anggota lain.** Yang tampil hanya pemakaian pemilik kunci yang ditempel, ditambah total komunitas.
+8. **Kunci disimpan di localStorage** anggota supaya tidak menempel berulang, dibaca lewat `useSyncExternalStore` dengan snapshot server `null` agar tidak terjadi hydration mismatch (pelajaran dari tombol tema).
+9. **`ai_stats` sengaja satu baris** (`id integer primary key check (id = 1)`), dijaga constraint supaya tidak pernah ada dua penghitung yang saling bertentangan. Kalau sebuah kunci dihapus, total komunitas tetap utuh karena tidak dihitung dari penjumlahan per kunci.
+10. **Galat provider diterjemahkan, bukan diteruskan.** Anggota tidak pernah melihat `402` atau `429` mentah. Setiap status dari 9router dipetakan ke kalimat Indonesia plus kode `upstream_<status>`, dan `detail` mentah dipotong 240 karakter untuk pengurus. Status 401/403/5xx sengaja diubah jadi 502 karena itu gangguan di sisi kami, bukan salah kunci anggota; menyampaikan 401 ke anggota akan membuat mereka mengira kuncinya rusak dan meminta kunci baru tanpa alasan.
+
+**Verifikasi yang sudah dijalankan.** Migrasi versi pertama diprobe langsung ke PostgREST: `ai_keys` dan `ai_usage` HTTP 200 lengkap dengan seluruh kolom. DAL dijalankan terhadap database asli: `getAllAiKeys()` tanpa error, dan `getAiKeyBySecret("sk-dsc-000...")` ditolak dengan "API key tidak ditemukan". `tsc --noEmit` = 0, `eslint .` = 0.
+
+**Migrasi belum terpasang** saat tulisan ini dibuat: `ai_stats` belum ada (bentuk terakhirnya berubah dua kali sebelum sempat dijalankan, dari `ai_pool` berbatas sampai `ai_stats` tanpa batas). Selama tabelnya belum ada, panel admin menampilkan "Catatan pemakaian belum bisa dibaca" dan endpoint chat tetap melayani (pencatatan saja yang gagal). Jalankan blok berikut di SQL Editor Supabase:
+
+```sql
+create table if not exists ai_stats (
+  id            integer primary key default 1 check (id = 1),
+  tokens_used   bigint not null default 0,
+  period_start  timestamptz not null default timezone('utc'::text, now()),
+  updated_at    timestamptz not null default timezone('utc'::text, now())
+);
+
+insert into ai_stats (id) values (1) on conflict (id) do nothing;
+
+alter table ai_stats enable row level security;
+```
+
+Tidak ada kolom baru di `ai_keys`, jadi tidak ada `alter table` yang dibutuhkan di sana.
+
+**Yang belum saya jalankan:** `next dev`/`next build` (bagianmu), dan panggilan sungguhan ke 9router (butuh VPS beserta env-nya). Alur quota panel, tombol salin, dan streaming baru terbukti di kode, belum di peramban.

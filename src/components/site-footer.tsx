@@ -1,4 +1,7 @@
+import Image from "next/image";
+import logoDsc from "../../assets/logo-dsc.png";
 import { IconFacebook, IconInstagram, IconMail, IconPhone, IconClock, IconYoutube } from "@/components/icons";
+import { gmailComposeHref } from "@/lib/env";
 import { FOOTER, KONTAK, SOSIAL } from "@/lib/site-content";
 import { sectionHref } from "@/components/nav-items";
 
@@ -14,12 +17,23 @@ export function SiteFooter() {
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           {/* Kolom lambang + sosial */}
           <div className="min-w-0">
-            <p className="font-display text-2xl font-extrabold tracking-tight text-brand">
-              {FOOTER.brandUtama}
-            </p>
-            <p className="mt-1 text-[11px] font-bold tracking-[0.18em] text-muted">
-              {FOOTER.brandKecil}
-            </p>
+            <div className="flex items-center gap-3">
+              <Image
+                src={logoDsc}
+                alt="Logo Developer Student Club"
+                width={44}
+                height={44}
+                className="size-11 rounded-xl object-contain"
+              />
+              <div>
+                <p className="font-display text-2xl font-extrabold leading-none tracking-tight text-brand">
+                  {FOOTER.brandUtama}
+                </p>
+                <p className="mt-1 text-[11px] font-bold tracking-[0.18em] text-muted">
+                  {FOOTER.brandKecil}
+                </p>
+              </div>
+            </div>
 
             <ul className="mt-4 flex items-center gap-2">
               {[
@@ -70,7 +84,9 @@ export function SiteFooter() {
               <li className="flex items-start gap-2.5">
                 <IconMail className="mt-0.5 size-4 shrink-0 text-brand" />
                 <a
-                  href={`mailto:${KONTAK.email}`}
+                  href={gmailComposeHref(KONTAK.email)}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="break-all transition-colors hover:text-brand"
                 >
                   {KONTAK.email}

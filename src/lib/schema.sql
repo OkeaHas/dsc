@@ -11,6 +11,8 @@
 --   events      → agenda/roadmap kegiatan + tombol buka/tutup pendaftaran
 --   attendance  → absen peserta, berelasi ke events
 --   feedback    → kotak kritik & saran
+--   ai_keys     → daftar anggota penerima akses Free Token AI + kuota & API key unik
+--   ai_usage    → catatan pemakaian token per request
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create extension if not exists "pgcrypto";
@@ -101,7 +103,54 @@ create table if not exists feedback (
 
 create index if not exists feedback_created_at_idx on feedback (created_at desc);
 
--- ─── 6. TRIGGER updated_at ─────────────────────────────────────────────────
+-- ─── 6. AI KEYS & USAGE (Free Token AI khusus anggota) ─────────────────────
+create table if not exists ai_keys (
+  id              uuid primary key default gen_random_uuid(),
+  member_name     varchar(255) not null,
+  member_nim      varchar(64) not null,
+  member_email    varchar(255),
+  api_key         varchar(128) unique not null,
+  daily_limit     integer not null default 50000,
+  tokens_used     integer not null default 0,
+  last_reset_at   timestamptz not null default timezone('utc'::text, now()),
+  allowed_models  text[] not null default array['gemini-2.5-flash', 'qwen-2.5-coder-32b'],
+  is_active       boolean not null default true,
+  created_at      timestamptz not null default timezone('utc'::text, now()),
+  updated_at      timestamptz not null default timezone('utc'::text, now())
+);
+
+-- `daily_limit` adalah warisan versi pertama dan TIDAK dipakai lagi. Tidak ada
+-- batas pemakaian: baik harian per orang maupun kuota bersama. Kolom dibiarkan
+-- supaya skema yang sudah terpasang tidak perlu diubah.
+
+create index if not exists ai_keys_api_key_idx on ai_keys (api_key);
+
+create table if not exists ai_usage (
+  id            uuid primary key default gen_random_uuid(),
+  ai_key_id     uuid not null references ai_keys (id) on delete cascade,
+  model         varchar(128) not null,
+  total_tokens  integer not null default 0,
+  created_at    timestamptz not null default timezone('utc'::text, now())
+);
+
+create index if not exists ai_usage_key_idx on ai_usage (ai_key_id, created_at desc);
+
+-- ─── 6b. AI STATS: penghitung pemakaian komunitas (satu baris) ─────────────
+-- Ini BUKAN kuota, cuma catatan. Tidak ada angka batas di sini karena stok
+-- akun (dan karenanya jatah token) berubah-ubah sesuai berapa akun yang siap.
+-- Yang perlu diketahui cuma satu: seberapa banyak yang sudah dipakai.
+-- `period_start` diputar seminggu sekali saat ada request masuk, supaya angka
+-- "minggu ini" selalu segar tanpa perlu cron.
+create table if not exists ai_stats (
+  id            integer primary key default 1 check (id = 1),
+  tokens_used   bigint not null default 0,
+  period_start  timestamptz not null default timezone('utc'::text, now()),
+  updated_at    timestamptz not null default timezone('utc'::text, now())
+);
+
+insert into ai_stats (id) values (1) on conflict (id) do nothing;
+
+-- ─── 7. TRIGGER updated_at ─────────────────────────────────────────────────
 -- Tanpa trigger, kolom `updated_at` cuma jadi hiasan yang nilainya basi.
 create or replace function set_updated_at()
 returns trigger
@@ -128,6 +177,11 @@ create trigger events_set_updated_at
   before update on events
   for each row execute function set_updated_at();
 
+drop trigger if exists ai_keys_set_updated_at on ai_keys;
+create trigger ai_keys_set_updated_at
+  before update on ai_keys
+  for each row execute function set_updated_at();
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 7. ROW LEVEL SECURITY
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -145,6 +199,9 @@ alter table news       enable row level security;
 alter table events     enable row level security;
 alter table attendance enable row level security;
 alter table feedback   enable row level security;
+alter table ai_keys    enable row level security;
+alter table ai_usage   enable row level security;
+alter table ai_stats   enable row level security;
 
 -- ── members: publik boleh baca, hanya admin yang boleh menulis ─────────────
 drop policy if exists "members_publik_baca" on members;

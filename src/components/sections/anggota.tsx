@@ -31,8 +31,8 @@ export function Anggota({ members }: { members: Member[] }) {
             />
           </div>
         ) : (
-          <Muncul delay={140}>
-            <ul className="mt-9 grid grid-cols-2 gap-4 sm:mt-12 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+          <Muncul delay={140} arah="skala">
+            <ul className="mt-9 grid grid-cols-2 gap-3 sm:mt-12 sm:grid-cols-4 sm:gap-4 lg:grid-cols-5 lg:gap-5">
             {members.slice(0, 12).map((member, index) => (
               <li key={member.id} className="min-w-0">
                 <KartuPolaroid member={member} index={index} />
@@ -65,7 +65,7 @@ function KartuPolaroid({ member, index }: { member: Member; index: number }) {
             src={member.photo_url}
             alt={`Foto ${member.name}`}
             fill
-            sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 45vw"
+            sizes="(min-width: 1024px) 18vw, (min-width: 640px) 23vw, 45vw"
             className="object-cover"
           />
         ) : (

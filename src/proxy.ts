@@ -94,6 +94,10 @@ export async function proxy(request: NextRequest) {
   // Path dicocokkan tepat, bukan `startsWith`. Versi lama memakai
   // startsWith('/api/feedback') sehingga '/api/feedback-rahasia' ikut lolos.
   const resource = segments[1] ?? "";
+  // Endpoint AI proxy (/api/ai/v1/*) memvalidasi Bearer `sk-dsc-...` milik
+  // anggota sendiri di dalam route handler-nya, bukan API_SECRET_KEY admin.
+  if (resource === "ai") return NextResponse.next();
+
   const isFeedback = resource === "feedback";
   const isAttendance = resource === "attendance";
   const isPublicWriteEndpoint = isFeedback || isAttendance;
