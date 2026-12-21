@@ -98,7 +98,7 @@ npm ci
 npm run build          # butuh internet: font Google diunduh saat build
 npm install -g pm2
 
-pm2 start npm --name dsc -- start
+pm2 start npm --name dsc -- start -- -H 127.0.0.1 -p 3000
 pm2 save
 pm2 startup systemd -u "$USER" --hp "$HOME"   # jalankan perintah yang dicetak
 ```
@@ -154,7 +154,56 @@ location /admin {
 
 ---
 
-## 5. nginx + HTTPS
+## 5. DNS: arahkan subdomain ke VPS
+
+DNS itu satu-satunya bagian yang tidak bisa diperbaiki dari dalam server. Selama recordnya belum ada, membuka domain akan gagal sebelum permintaan sampai ke nginx.
+
+### Fakta yang perlu diketahui dulu
+
+Nameserver `universitasmulia.ac.id` adalah **Cloudflare** (`cleo.ns.cloudflare.com`, `magnolia.ns.cloudflare.com`). Artinya record dibuat di **dashboard Cloudflare**, bukan di panel registrar. Pihak yang memegang akun Cloudflare kampus adalah yang bisa menambahkannya.
+
+Record yang dibutuhkan:
+
+| Type | Name | Content | Proxy status |
+|---|---|---|---|
+| A | `dsc` | `191.222.33.64` | lihat pilihan di bawah |
+
+Hasilnya: `dsc.universitasmulia.ac.id` → `191.222.33.64`. Cek dari mana saja:
+
+```bash
+nslookup dsc.universitasmulia.ac.id 8.8.8.8
+```
+
+### Dua pilihan, pilih satu
+
+**Pilihan A — DNS only (abu-abu). Paling sederhana.**
+
+1. Di Cloudflare, buat A record dengan proxy **DNS only**.
+2. Jalankan `certbot --nginx` seperti perintah di bawah. Certbot memakai HTTP-01, yang butuh Cloudflare meneruskan permintaan ke servermu — itulah sebabnya proxy dimatikan dulu.
+3. Setelah sertifikat terbit, boleh dinyalakan proxynya (oranye) dan set SSL/TLS mode ke **Full (strict)**.
+
+Kelebihan: sekali jadi. Kekurangan: IP VPS terlihat publik.
+
+**Pilihan B — Proxied dari awal (oranye).**
+
+1. Di Cloudflare, buat A record dengan proxy **Proxied**.
+2. Jangan pakai `certbot --nginx` (HTTP-01 akan gagal karena permintaan berhenti di Cloudflare). Buat **Origin Certificate** di Cloudflare → SSL/TLS → Origin Server, simpan `cert.pem` + `key.pem` di VPS, lalu arahkan `ssl_certificate` nginx ke berkas itu.
+3. SSL/TLS mode: **Full (strict)**. Jangan pernah **Flexible** — itu menyebabkan redirect loop tak berujung karena nginx menerima HTTP tapi mengira dirinya di belakang HTTPS.
+
+Kelebihan: IP VPS tersembunyi, ada cache dan proteksi dasar. Kekurangan: satu lapisan lagi yang bisa salah konfigurasi.
+
+### Kalau baru mau uji sebelum domain aktif
+
+Cukup akses lewat SSH tunnel, tidak perlu DNS sama sekali:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 user@191.222.33.64
+# buka http://localhost:3000 di browser sendiri
+```
+
+---
+
+## 6. nginx
 
 `/etc/nginx/sites-available/dsc`:
 
@@ -180,10 +229,18 @@ server {
 }
 ```
 
+`server_name` harus **persis** domain yang dipakai. Kalau tidak cocok, nginx memakai server block default dan pengunjung melihat halaman lain.
+
 ```bash
 sudo ln -s /etc/nginx/sites-available/dsc /etc/nginx/sites-enabled/dsc
+
+# Matikan situs bawaan nginx. Tanpa ini, permintaan yang tidak cocok dengan
+# server_name (termasuk akses lewat IP) akan menampilkan "Welcome to nginx!"
+sudo rm -f /etc/nginx/sites-enabled/default
+
 sudo nginx -t && sudo systemctl reload nginx
 
+# HANYA untuk Pilihan A (DNS only):
 sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d dsc.universitasmulia.ac.id
 ```
@@ -192,22 +249,41 @@ sudo certbot --nginx -d dsc.universitasmulia.ac.id
 
 ---
 
-## 6. Firewall
+## 7. Firewall
+
+**VPS dedicated bukan berarti semua port terbuka.** Dedicated artinya seluruh mesin itu milikmu, bukan bahwa port-nya otomatis bisa diakses dunia. Firewall-nya tetap kamu yang atur, dan sebagian provider punya lapisan Security Group di panel mereka juga — dua-duanya harus dibuka.
+
+Yang dibuka:
 
 ```bash
 sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx Full'
+sudo ufw allow 'Nginx Full'          # 80 + 443
 sudo ufw enable
 sudo ufw status
 ```
 
-Port **3000** dan **20128** tidak perlu dibuka. Keduanya cukup di localhost:
+Yang **tidak** dibuka: **3000** dan **20128**.
+
+Alasannya bukan kemewahan. Kalau 3000 terbuka ke internet:
+
+- Pengunjung bisa melewati nginx, sehingga `X-Forwarded-For` hilang → semua orang dihitung satu IP → rate limit 10/menit menahan pengunjung sah.
+- Situs bisa diakses lewat HTTP biasa, dan cookie sesi admin (`secure: true`) akan dibuang browser → login berputar-putar.
+- Dua pintu masuk berarti dua perilaku berbeda untuk halaman yang sama.
+
+Dan `next start` secara bawaan mendengarkan di semua antarmuka (`0.0.0.0`). Jadi jangan hanya bergantung pada firewall — ikat juga prosesnya ke localhost:
 
 ```bash
-ss -tlnp | grep -E '3000|20128'    # harus 127.0.0.1, bukan 0.0.0.0
+pm2 start npm --name dsc -- start -- -H 127.0.0.1 -p 3000
 ```
 
-Kalau 9router mendengarkan di `0.0.0.0:20128`, ubah bind-nya ke `127.0.0.1` di konfigurasinya. Master key-nya ada di `.env` server; jangan ada alasan port itu terlihat dari internet.
+Verifikasi:
+
+```bash
+sudo ss -tlnp | grep -E '3000|20128'   # harus 127.0.0.1, bukan 0.0.0.0 atau *
+curl -sS -m 3 http://191.222.33.64:3000 | head -c 80   # harus GAGAL (connection refused/timeout)
+```
+
+Kalau 9router mendengarkan di `0.0.0.0:20128`, ubah bind-nya ke `127.0.0.1` di konfigurasinya. Master key-nya ada di `.env` server; tidak ada alasan port itu terlihat dari internet. Kalau kamu ingin tetap bisa mengelolanya dari jauh, buka lewat SSH tunnel, jangan buka portnya.
 
 ---
 
