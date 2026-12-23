@@ -303,6 +303,18 @@ curl -s https://dsc.universitasmulia.ac.id/api/ai/v1/chat/completions \
 
 5. Cek `https://dsc.universitasmulia.ac.id/sitemap.xml` dan `/robots.txt` — alamatnya harus domain kampus, bukan `dscmulia.id`.
 
+### Verifikasi Google Search Console
+
+File HTML dari Google (namanya persis `googleXXXX...html`, huruf besar-kecil harus sama) ditaruh di `public/`, bukan di `src/`. Next.js menyajikan isi `public/` langsung di akar domain, jadi file itu hidup di `https://dsc.universitasmulia.ac.id/googleXXXX...html` tanpa route tambahan. Proxy (`src/proxy.ts`) hanya menggembok `/api` dan `/admin`, jadi file ini tidak ikut dijaga.
+
+```bash
+cp googleXXXX...html public/
+npm run build && pm2 restart dsc
+curl -s https://dsc.universitasmulia.ac.id/googleXXXX...html   # harus mengembalikan isi file
+```
+
+Kalau file ditaruh di folder lain (root repo, `src/app`), Google akan dapat 404 dan verifikasi gagal.
+
 ---
 
 ## 8. Memperbarui versi
