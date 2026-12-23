@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { daftarModelTerlihat } from "@/server/ai-models";
 import { getAiKeyBySecret, getAiStatsSegar, MASA_AKTIF_MS } from "@/server/ai-keys";
 
 /**
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       member_name: data.member_name,
       member_nim: data.member_nim,
       is_active: data.is_active,
-      allowed_models: data.allowed_models,
+      allowed_models: daftarModelTerlihat(data.allowed_models),
       tokens_used: terpakai,
       personal_reset_at: new Date(mulaiPeriode + MASA_AKTIF_MS).toISOString(),
       komunitas: stats.data

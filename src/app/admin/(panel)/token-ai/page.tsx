@@ -98,9 +98,10 @@ export default async function AdminTokenAiPage({
 
         {pemakaian ? (
           <p className="mt-4 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-xs text-muted">
-            Pemakaian non-streaming tercatat otomatis. Respons streaming tidak membawa blok
-            <code className="mx-1 rounded bg-background px-1 py-0.5 text-[0.7rem]">usage</code>
-            jadi tidak ikut dihitung. Ini sudah disepakati, bukan bug.
+            Pemakaian streaming maupun non-streaming dicatat otomatis. Untuk streaming, angka
+            diambil dari blok <code className="mx-1 rounded bg-background px-1 py-0.5 text-[0.7rem]">usage</code>
+            hulu kalau provider mengirimnya; kalau tidak, dihitung perkiraan dari panjang teks
+            (±4 karakter per token).
           </p>
         ) : (
           <p className="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">

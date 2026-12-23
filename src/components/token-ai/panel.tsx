@@ -238,7 +238,13 @@ export function PanelTokenAi() {
             </div>
 
             {kuota.is_active ? (
-              <KonfigurasiIde basis={basis} kunci={kunci.trim()} salin={salin} tersalin={tersalin} />
+              <KonfigurasiIde
+                basis={basis}
+                kunci={kunci.trim()}
+                model={kuota.allowed_models[0] ?? "gemini-2.5-flash"}
+                salin={salin}
+                tersalin={tersalin}
+              />
             ) : (
               <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
                 Aksesmu sedang dinonaktifkan. Hubungi pengurus DSC kalau menurutmu ini keliru.
@@ -269,16 +275,16 @@ export function PanelTokenAi() {
 function KonfigurasiIde({
   basis,
   kunci,
+  model,
   salin,
   tersalin,
 }: {
   basis: string;
   kunci: string;
+  model: string;
   salin: (teks: string, label: string) => Promise<void>;
   tersalin: string | null;
 }) {
-  const model = "gemini-2.5-flash";
-
   const contohConfig = `{
   "baseUrl": "${basis}",
   "apiKey": "${kunci}",

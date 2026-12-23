@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getNineRouterKey, getNineRouterUrl } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { idHuluUntukModel, samarkanModel } from "@/server/ai-models";
 import {
   getAiKeyBySecret,
   getAiStatsSegar,
@@ -12,10 +13,13 @@ import {
  * Proxy OpenAI-compatible ke 9router di VPS.
  *
  * TIDAK ada pembatasan pemakaian. Gerbangnya hanya identitas dan izin:
- *   1. Verifikasi `Authorization: Bearer sk-dsc-...` ke tabel `ai_keys`.
+ *   1. Verifikasi `Authorization: Bearer ***` ke tabel `ai_keys`.
  *   2. Tolak kalau kunci nonaktif atau model di luar `allowed_models`.
  *   3. Teruskan ke 9router memakai master key server (`NINEROUTER_API_KEY`).
  *   4. Catat pemakaiannya untuk laporan (tabel `ai_usage` + `ai_stats`).
+ *
+ * Nama model disamarkan: awalan provider (`tokenharbor/`) dibuang di dua arah.
+ * Anggota mengirim `deepseek-v4.1-flash:free`, hulu tetap menerima nama lengkapnya.
  *
  * Pemakaian TIDAK pernah ditolak karena angka. Stok akun AI di 9router yang
  * menentukan, dan itu urusan pengurus, bukan urusan anggota.
@@ -25,7 +29,7 @@ export async function POST(req: NextRequest) {
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token) {
     return NextResponse.json(
-      { error: { message: "API key wajib dikirim di header Authorization: Bearer." } },
+      { error: { message: "API key wajib dikirim di header Authorization: Bearer ***" } },
       { status: 401 },
     );
   }
@@ -45,17 +49,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: { message: "Body JSON tidak valid." } }, { status: 400 });
   }
 
-  const model = typeof body.model === "string" ? body.model.trim() : "";
-  if (!model || !keyRow.allowed_models.includes(model)) {
+  const diminta = typeof body.model === "string" ? body.model.trim() : "";
+  const idHulu = diminta ? await idHuluUntukModel(diminta, keyRow.allowed_models) : null;
+  if (!idHulu) {
+    const tersedia = keyRow.allowed_models.map(samarkanModel).join(", ");
     return NextResponse.json(
       {
         error: {
-          message: `Model "${model}" tidak diizinkan. Model tersedia: ${keyRow.allowed_models.join(", ")}`,
+          message: tersedia
+            ? `Model "${diminta}" tidak diizinkan. Model tersedia: ${tersedia}`
+            : "Belum ada model yang diizinkan untuk kunci ini.",
         },
       },
       { status: 403 },
     );
   }
+
+  const namaTampil = samarkanModel(idHulu);
 
   // Pemakaian pribadi dicatat per minggu, hanya untuk laporan.
   let used = keyRow.tokens_used;
@@ -71,67 +81,239 @@ export async function POST(req: NextRequest) {
   // Gerbangnya hanya identitas dan izin model di atas. Tidak ada penolakan
   // karena angka: pemakaian dicatat, bukan dibatasi.
 
-  const upstream = await fetch(`${getNineRouterUrl()}/chat/completions`, {
+  const mintaStream = body.stream === true;
+  const bodyHulu: Record<string, unknown> = { ...body, model: idHulu };
+  if (mintaStream) {
+    // `include_usage` bikin hulu mengirim blok usage di chunk terakhir, jadi
+    // pemakaian streaming bisa dicatat angka aslinya, bukan perkiraan.
+    const opsiLama =
+      typeof body.stream_options === "object" && body.stream_options !== null
+        ? (body.stream_options as Record<string, unknown>)
+        : {};
+    bodyHulu.stream_options = { ...opsiLama, include_usage: true };
+  }
+
+  let upstream = await panggilHulu(bodyHulu);
+  if (!upstream) return galatTidakTerhubung();
+
+  if (!upstream.ok) {
+    const teks = await upstream.text().catch(() => "");
+
+    // Sebagian provider menolak `stream_options` sebagai parameter asing.
+    // Ulangi sekali tanpa parameter itu; kalau masih gagal, baru dilaporkan.
+    if (mintaStream && upstream.status === 400 && /stream_options|include_usage/i.test(teks)) {
+      const tanpaOpsi = { ...bodyHulu };
+      delete tanpaOpsi.stream_options;
+      const ulang = await panggilHulu(tanpaOpsi);
+      if (!ulang) return galatTidakTerhubung();
+      upstream = ulang;
+      if (upstream.ok) {
+        return lanjutkan(upstream, { idKunci: keyRow.id, terpakai: used, namaTampil, body });
+      }
+      const teksUlang = await upstream.text().catch(() => teks);
+      return NextResponse.json(bacaGalatHulu(upstream.status, namaTampil, teksUlang), {
+        status: terjemahkanStatus(upstream.status),
+      });
+    }
+
+    return NextResponse.json(bacaGalatHulu(upstream.status, namaTampil, teks), {
+      status: terjemahkanStatus(upstream.status),
+    });
+  }
+
+  return lanjutkan(upstream, { idKunci: keyRow.id, terpakai: used, namaTampil, body });
+}
+
+function panggilHulu(bodyHulu: Record<string, unknown>): Promise<Response | null> {
+  return fetch(`${getNineRouterUrl()}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       authorization: `Bearer ${getNineRouterKey()}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(bodyHulu),
   }).catch(() => null);
+}
 
-  if (!upstream) {
-    return NextResponse.json(
-      {
-        error: {
-          message:
-            "Server AI komunitas tidak bisa dihubungi. Kemungkinan VPS-nya sedang mati atau jaringannya bermasalah. Coba lagi beberapa saat, dan beri tahu pengurus kalau tetap begini.",
-          kode: "upstream_tidak_terhubung",
-        },
+function galatTidakTerhubung(): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        message:
+          "Server AI komunitas tidak bisa dihubungi. Kemungkinan VPS-nya sedang mati atau jaringannya bermasalah. Coba lagi beberapa saat, dan beri tahu pengurus kalau tetap begini.",
+        kode: "upstream_tidak_terhubung",
       },
-      { status: 503 },
-    );
-  }
+    },
+    { status: 503 },
+  );
+}
 
-  // Semua kegagalan dari 9router diterjemahkan dulu. Anggota tidak perlu tahu
-  // istilah provider; pengurus tetap dapat `detail` mentahnya untuk ditelusuri.
-  if (!upstream.ok) {
-    const teks = await upstream.text().catch(() => "");
-    return NextResponse.json(bacaGalatHulu(upstream.status, model, teks), {
-      status: terjemahkanStatus(upstream.status),
-    });
-  }
+interface Konteks {
+  idKunci: string;
+  terpakai: number;
+  namaTampil: string;
+  body: Record<string, unknown>;
+}
 
-  if (body.stream === true && upstream.body) {
-    return new NextResponse(upstream.body, {
-      status: upstream.status,
-      headers: {
-        "content-type": upstream.headers.get("content-type") ?? "text/event-stream",
-        "cache-control": "no-cache",
-      },
-    });
+/** Balasan hulu yang sudah 2xx: diteruskan apa adanya, model disamarkan, pemakaian dicatat. */
+async function lanjutkan(upstream: Response, ctx: Konteks): Promise<NextResponse> {
+  if (ctx.body.stream === true && upstream.body) {
+    return balasStream(upstream, ctx);
   }
 
   const data = (await upstream.json().catch(() => ({}))) as {
+    model?: string;
     usage?: { total_tokens?: number };
   };
   const totalTokens = data?.usage?.total_tokens ?? 0;
 
-  if (totalTokens > 0) {
-    await getAiStatsSegar(); // putar periode mingguan kalau sudah lewat
-    await Promise.all([
-      supabaseAdmin
-        .from("ai_keys")
-        .update({ tokens_used: used + totalTokens })
-        .eq("id", keyRow.id),
-      supabaseAdmin
-        .from("ai_usage")
-        .insert({ ai_key_id: keyRow.id, model, total_tokens: totalTokens }),
-      tambahPemakaianKomunitas(totalTokens),
-    ]);
-  }
+  if (typeof data.model === "string") data.model = samarkanModel(data.model);
 
+  await catatPemakaian(ctx.idKunci, ctx.terpakai, ctx.namaTampil, totalTokens);
   return NextResponse.json(data, { status: upstream.status });
+}
+
+/**
+ * Streaming: tiap potongan SSE diperiksa sambil diteruskan ke anggota.
+ * Model di dalam tiap chunk disamarkan, pemakaian dihitung dari blok usage
+ * hulu — atau diperkirakan dari panjang teks kalau provider diam soal usage.
+ */
+function balasStream(upstream: Response, ctx: Konteks): NextResponse {
+  const reader = upstream.body!.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  const promptToken = perkiraanTokenPrompt(ctx.body);
+  let sisa = "";
+  let panjangKeluaran = 0;
+  let totalDariHulu = 0;
+  let sudahDilapor = false;
+
+  const lapor = async () => {
+    if (sudahDilapor) return;
+    sudahDilapor = true;
+    const total =
+      totalDariHulu > 0 ? totalDariHulu : promptToken + Math.ceil(panjangKeluaran / 4);
+    await catatPemakaian(ctx.idKunci, ctx.terpakai, ctx.namaTampil, total);
+  };
+
+  const prosesBaris = (baris: string): string => {
+    const bersih = baris.endsWith("\r") ? baris.slice(0, -1) : baris;
+    if (!bersih.startsWith("data:")) return bersih;
+
+    const mentah = bersih.slice(5).trim();
+    if (!mentah || mentah === "[DONE]") return bersih;
+
+    let objek: Record<string, unknown>;
+    try {
+      objek = JSON.parse(mentah) as Record<string, unknown>;
+    } catch {
+      return bersih;
+    }
+
+    const usage = objek.usage as
+      | { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number }
+      | null
+      | undefined;
+    if (usage) {
+      const total =
+        usage.total_tokens ?? (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0);
+      if (typeof total === "number" && total > 0) totalDariHulu = total;
+    }
+
+    const pilihan = objek.choices as Array<{ delta?: { content?: unknown } }> | undefined;
+    if (Array.isArray(pilihan)) {
+      for (const pilih of pilihan) {
+        const isi = pilih?.delta?.content;
+        if (typeof isi === "string") panjangKeluaran += isi.length;
+      }
+    }
+
+    if (typeof objek.model === "string") objek.model = samarkanModel(objek.model);
+    return `data: ${JSON.stringify(objek)}`;
+  };
+
+  const prosesTeks = (teks: string): string => {
+    sisa += teks;
+    const potongan = sisa.split("\n");
+    sisa = potongan.pop() ?? "";
+    if (potongan.length === 0) return "";
+    return `${potongan.map(prosesBaris).join("\n")}\n`;
+  };
+
+  const aliran = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          if (sisa) {
+            controller.enqueue(encoder.encode(`${prosesBaris(sisa)}\n`));
+            sisa = "";
+          }
+          await lapor();
+          controller.close();
+          return;
+        }
+        const keluaran = prosesTeks(decoder.decode(value, { stream: true }));
+        if (keluaran) controller.enqueue(encoder.encode(keluaran));
+      } catch (err) {
+        await lapor();
+        controller.error(err);
+      }
+    },
+    async cancel(alasan) {
+      await reader.cancel(alasan).catch(() => {});
+      await lapor();
+    },
+  });
+
+  return new NextResponse(aliran, {
+    status: upstream.status,
+    headers: {
+      "content-type": upstream.headers.get("content-type") ?? "text/event-stream",
+      "cache-control": "no-cache",
+    },
+  });
+}
+
+/** Perkiraan token prompt: ~4 karakter per token, ditambah overhead tiap pesan. */
+function perkiraanTokenPrompt(body: Record<string, unknown>): number {
+  let karakter = 0;
+  const pesan = Array.isArray(body.messages) ? body.messages : [];
+  for (const m of pesan) {
+    const isi = (m as { content?: unknown })?.content;
+    if (typeof isi === "string") karakter += isi.length;
+    else if (Array.isArray(isi)) {
+      for (const bagian of isi) {
+        const teks = (bagian as { text?: unknown })?.text;
+        if (typeof teks === "string") karakter += teks.length;
+      }
+    }
+    karakter += 8;
+  }
+  if (typeof body.prompt === "string") karakter += body.prompt.length;
+  return Math.max(1, Math.ceil(karakter / 4));
+}
+
+/** Catat pemakaian ke tiga tempat: kunci, log per-request, penghitung komunitas. */
+async function catatPemakaian(
+  idKunci: string,
+  terpakaiSebelumnya: number,
+  modelTampil: string,
+  totalTokens: number,
+): Promise<void> {
+  if (totalTokens <= 0) return;
+  await getAiStatsSegar(); // putar periode mingguan kalau sudah lewat
+  await Promise.all([
+    supabaseAdmin
+      .from("ai_keys")
+      .update({ tokens_used: terpakaiSebelumnya + totalTokens })
+      .eq("id", idKunci),
+    supabaseAdmin
+      .from("ai_usage")
+      .insert({ ai_key_id: idKunci, model: modelTampil, total_tokens: totalTokens }),
+    tambahPemakaianKomunitas(totalTokens),
+  ]);
 }
 
 /**
