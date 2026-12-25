@@ -91,6 +91,10 @@ export async function POST(req: NextRequest) {
         ? (body.stream_options as Record<string, unknown>)
         : {};
     bodyHulu.stream_options = { ...opsiLama, include_usage: true };
+  } else {
+    // 9router menganggap permintaan tanpa field `stream` sebagai streaming, lalu
+    // membalas body kosong untuk provider yang menjawab JSON. Kirim `false` eksplisit.
+    bodyHulu.stream = false;
   }
 
   let upstream = await panggilHulu(bodyHulu);
