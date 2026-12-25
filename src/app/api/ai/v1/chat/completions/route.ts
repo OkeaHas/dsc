@@ -108,7 +108,13 @@ export async function POST(req: NextRequest) {
       if (!ulang) return galatTidakTerhubung();
       upstream = ulang;
       if (upstream.ok) {
-        return lanjutkan(upstream, { idKunci: keyRow.id, terpakai: used, namaTampil, body });
+        return lanjutkan(upstream, {
+          idKunci: keyRow.id,
+          terpakai: used,
+          namaTampil,
+          body,
+          bodyHulu: tanpaOpsi,
+        });
       }
       const teksUlang = await upstream.text().catch(() => teks);
       return NextResponse.json(bacaGalatHulu(upstream.status, namaTampil, teksUlang), {
@@ -121,7 +127,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return lanjutkan(upstream, { idKunci: keyRow.id, terpakai: used, namaTampil, body });
+  return lanjutkan(upstream, { idKunci: keyRow.id, terpakai: used, namaTampil, body, bodyHulu });
 }
 
 function panggilHulu(bodyHulu: Record<string, unknown>): Promise<Response | null> {
@@ -153,6 +159,7 @@ interface Konteks {
   terpakai: number;
   namaTampil: string;
   body: Record<string, unknown>;
+  bodyHulu: Record<string, unknown>;
 }
 
 /** Balasan hulu yang sudah 2xx: diteruskan apa adanya, model disamarkan, pemakaian dicatat. */
@@ -161,16 +168,158 @@ async function lanjutkan(upstream: Response, ctx: Konteks): Promise<NextResponse
     return balasStream(upstream, ctx);
   }
 
-  const data = (await upstream.json().catch(() => ({}))) as {
-    model?: string;
-    usage?: { total_tokens?: number };
-  };
-  const totalTokens = data?.usage?.total_tokens ?? 0;
+  // Hulu kadang membalas 200 dengan body kosong untuk permintaan non-stream, sementara
+  // mode stream di permintaan yang sama jalan normal. Baca teks dulu supaya kasus itu
+  // terdeteksi, lalu ulangi lewat jalur stream dan rangkai potongannya jadi satu balasan.
+  const teksMentah = await upstream.text().catch(() => "");
+  let data = bacaJsonHulu(teksMentah);
+  let totalTokens = data ? ((data.usage as { total_tokens?: number } | undefined)?.total_tokens ?? 0) : 0;
+
+  if (!data) {
+    const cadangan = await ambilLewatStream(ctx);
+    if (!cadangan) return galatHuluKosong();
+    data = cadangan;
+    totalTokens = (cadangan.usage as { total_tokens?: number } | undefined)?.total_tokens ?? 0;
+  }
 
   if (typeof data.model === "string") data.model = samarkanModel(data.model);
 
   await catatPemakaian(ctx.idKunci, ctx.terpakai, ctx.namaTampil, totalTokens);
   return NextResponse.json(data, { status: upstream.status });
+}
+
+function bacaJsonHulu(teks: string): Record<string, unknown> | null {
+  const bersih = teks.trim();
+  if (!bersih) return null;
+  try {
+    const isi = JSON.parse(bersih) as unknown;
+    if (!isi || typeof isi !== "object" || Array.isArray(isi)) return null;
+    const objek = isi as Record<string, unknown>;
+    return Object.keys(objek).length > 0 ? objek : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Jalur cadangan untuk permintaan non-stream: minta hulu mengirim SSE, lalu rangkai
+ * potongannya jadi satu objek chat.completion. Dipakai hanya kalau hulu membalas kosong.
+ */
+async function ambilLewatStream(ctx: Konteks): Promise<Record<string, unknown> | null> {
+  const opsiLama =
+    typeof ctx.bodyHulu.stream_options === "object" && ctx.bodyHulu.stream_options !== null
+      ? (ctx.bodyHulu.stream_options as Record<string, unknown>)
+      : {};
+  const bodyStream = {
+    ...ctx.bodyHulu,
+    stream: true,
+    stream_options: { ...opsiLama, include_usage: true },
+  };
+
+  let res = await panggilHulu(bodyStream);
+  if (res && res.status === 400) {
+    const teks = await res.text().catch(() => "");
+    if (/stream_options|include_usage/i.test(teks)) {
+      const tanpaOpsi: Record<string, unknown> = { ...bodyStream };
+      delete tanpaOpsi.stream_options;
+      res = await panggilHulu(tanpaOpsi);
+    } else {
+      return null;
+    }
+  }
+  if (!res || !res.ok) return null;
+
+  const teks = await res.text().catch(() => "");
+  return agregasiSSE(teks, ctx.namaTampil);
+}
+
+/** Rangkai balasan SSE menjadi satu objek chat.completion (bentuk non-stream). */
+function agregasiSSE(teksSSE: string, namaTampil: string): Record<string, unknown> | null {
+  let id = "";
+  let model = namaTampil;
+  let created = Math.floor(Date.now() / 1000);
+  let role = "assistant";
+  let isi = "";
+  let selesai: string | null = null;
+  let usage: Record<string, unknown> | undefined;
+  let adaPotongan = false;
+  const perkakas: Array<{ id?: string; type: string; function: { name: string; arguments: string } }> = [];
+
+  for (const baris of teksSSE.split("\n")) {
+    const bersih = baris.trim();
+    if (!bersih.startsWith("data:")) continue;
+    const mentah = bersih.slice(5).trim();
+    if (!mentah || mentah === "[DONE]") continue;
+
+    let objek: Record<string, unknown>;
+    try {
+      objek = JSON.parse(mentah) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    adaPotongan = true;
+
+    if (typeof objek.id === "string") id = objek.id;
+    if (typeof objek.model === "string") model = samarkanModel(objek.model);
+    if (typeof objek.created === "number") created = objek.created;
+    if (objek.usage && typeof objek.usage === "object") usage = objek.usage as Record<string, unknown>;
+
+    const pilihan = Array.isArray(objek.choices)
+      ? (objek.choices[0] as Record<string, unknown> | undefined)
+      : undefined;
+    if (!pilihan) continue;
+
+    const delta = (pilihan.delta ?? {}) as Record<string, unknown>;
+    if (typeof delta.role === "string") role = delta.role;
+    if (typeof delta.content === "string") isi += delta.content;
+
+    if (Array.isArray(delta.tool_calls)) {
+      for (const mentahPanggilan of delta.tool_calls as Array<Record<string, unknown>>) {
+        const indeks = typeof mentahPanggilan.index === "number" ? mentahPanggilan.index : 0;
+        const slot =
+          perkakas[indeks] ??
+          (perkakas[indeks] = { type: "function", function: { name: "", arguments: "" } });
+        if (typeof mentahPanggilan.id === "string") slot.id = mentahPanggilan.id;
+        const fungsi = mentahPanggilan.function as Record<string, unknown> | undefined;
+        if (fungsi) {
+          if (typeof fungsi.name === "string") slot.function.name += fungsi.name;
+          if (typeof fungsi.arguments === "string") slot.function.arguments += fungsi.arguments;
+        }
+      }
+    }
+
+    if (typeof pilihan.finish_reason === "string") selesai = pilihan.finish_reason;
+  }
+
+  if (!adaPotongan) return null;
+
+  const pesan: Record<string, unknown> = { role, content: isi || null };
+  const daftarPerkakas = perkakas.filter(Boolean);
+  if (daftarPerkakas.length > 0) pesan.tool_calls = daftarPerkakas;
+
+  const hasil: Record<string, unknown> = {
+    id: id || `chatcmpl-${Date.now().toString(36)}`,
+    object: "chat.completion",
+    created,
+    model,
+    choices: [{ index: 0, message: pesan, finish_reason: selesai ?? "stop" }],
+  };
+  if (usage) hasil.usage = usage;
+  return hasil;
+}
+
+/** Hulu membalas 2xx tapi tanpa isi yang bisa dibaca — laporkan apa adanya, jangan `{}`. */
+function galatHuluKosong(): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        message:
+          "Server AI membalas tanpa isi. Coba lagi sebentar; kalau berulang, beri tahu pengurus.",
+        kode: "hulu_kosong",
+      },
+    },
+    { status: 502 },
+  );
 }
 
 /**
